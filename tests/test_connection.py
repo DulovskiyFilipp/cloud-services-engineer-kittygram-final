@@ -3,6 +3,7 @@ import re
 from http import HTTPStatus
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlsplit
 
 import requests
 
@@ -11,27 +12,26 @@ def _get_validated_link(
         deploy_file_info: tuple[Path, str],
         deploy_info_file_content: dict[str, str],
         link_key: str
-        ) -> str:
+) -> str:
     _, path_to_deploy_info_file = deploy_file_info
     assert link_key in deploy_info_file_content, (
         f'Убедитесь, что файл `{path_to_deploy_info_file}` содержит ключ '
         f'`{link_key}`.'
     )
-    link: str = deploy_info_file_content[link_key]
-    assert link.startswith('http'), (
-        f'Убедитесь, что cсылка ключ `{link_key}` в файле '
-        f'`{path_to_deploy_info_file}` содержит ссылку, которая начинается с '
-        'префикса `http`.'
-    )
-    link_pattern = re.compile(
-        r'^http:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.'
-        r'[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*)$'
-    )
-    assert link_pattern.match(link), (
+
+    link = deploy_info_file_content[link_key]
+    try:
+        url = urlsplit(link)
+        valid = url.scheme in ('http', 'https') and bool(url.hostname)
+    except ValueError:
+        valid = False
+
+    assert valid, (
         f'Убедитесь, что ключ `{link_key}` в файле '
         f'`{path_to_deploy_info_file}` содержит корректную ссылку.'
     )
     return link.rstrip('/')
+
 
 def _make_safe_request(link: str, stream: bool = False) -> requests.Response:
     try:
